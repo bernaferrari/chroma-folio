@@ -2,22 +2,10 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
-enum PosterStyle {
-  /// The lead colour sets behind horizon bands of the others.
-  sun,
-
-  /// Nested arches, the lead colour outermost.
-  arches,
-
-  /// A Bauhaus grid: the lead as a big quarter disc, the rest as tiles.
-  grid,
-
-  /// Overlapping discs that mix like riso ink (or glow, on a dark ground).
-  overprint,
-}
+import '../models/harmony_generation.dart';
 
 /// A small abstract poster that shows a palette the way it is meant to be
-/// used: lots of [background], the other colours as shapes on top of it.
+/// used: lots of [background], the other colors as shapes on top of it.
 class const PalettePoster({
   super.key,
   required final List<Color> colors,
@@ -40,7 +28,7 @@ class _PosterPainter(
 ) extends CustomPainter {
   Color get _ground => colors[background];
 
-  /// Every colour but the ground, the lead first.
+  /// Every color but the ground, the lead first.
   List<Color> get _accents => [
     for (final (i, color) in colors.indexed)
       if (i != background) color,

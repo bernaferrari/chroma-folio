@@ -1,7 +1,6 @@
 import 'package:cupertino_ui/cupertino_ui.dart'
     show CupertinoSlidingSegmentedControl;
 import 'package:flutter/services.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 
 const studioPhoneBreakpoint = 568.0;
@@ -14,7 +13,7 @@ class const StudioSegmentedControl<T extends Object>({
   required final ValueChanged<T> onChanged,
   final Map<T, IconData> icons = const {},
   final bool compact = false,
-}) extends StatelessWidget {
+}) extends StatefulWidget {
   // Match Cupertino's fixed separator ink before mapping the whole control
   // to the studio palette. The separator then disappears at any opacity.
   static const _track = Color(0xFF8E8E93);
@@ -36,85 +35,164 @@ class const StudioSegmentedControl<T extends Object>({
   }
 
   @override
+  State<StudioSegmentedControl<T>> createState() =>
+      _StudioSegmentedControlState<T>();
+}
+
+class _StudioSegmentedControlState<T extends Object>
+    extends State<StudioSegmentedControl<T>> {
+  final FocusNode _focusNode = FocusNode(debugLabel: 'Segmented control');
+  bool _focused = false;
+
+  @override
+  void dispose() {
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  void _select(T key) {
+    if (key == widget.value) return;
+    HapticFeedback.selectionClick();
+    widget.onChanged(key);
+  }
+
+  KeyEventResult _handleKey(List<T> keys, KeyEvent event) {
+    final key = event.logicalKey;
+    // Swallow activation keys while the control owns focus so they cannot
+    // fall through to the studio's global shuffle shortcut.
+    if (key == LogicalKeyboardKey.space ||
+        key == LogicalKeyboardKey.enter ||
+        key == LogicalKeyboardKey.numpadEnter) {
+      return KeyEventResult.handled;
+    }
+
+    final delta = key == LogicalKeyboardKey.arrowRight
+        ? 1
+        : key == LogicalKeyboardKey.arrowLeft
+        ? -1
+        : 0;
+    if (delta == 0) return KeyEventResult.ignored;
+    if (event is KeyUpEvent) return KeyEventResult.handled;
+    final current = keys.indexOf(widget.value);
+    final next = (current + delta).clamp(0, keys.length - 1);
+    if (next != current) _select(keys[next]);
+    return KeyEventResult.handled;
+  }
+
+  @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final trackColor = theme.colorScheme.surfaceContainer;
     final isPhone = MediaQuery.sizeOf(context).width < studioPhoneBreakpoint;
-    final minHeight = compact ? 30.0 : (isPhone ? 44.0 : 40.0);
-    final selectedInk = isDark ? Colors.white : _lightSelectedInk;
+    final minHeight = widget.compact ? 30.0 : (isPhone ? 44.0 : 40.0);
+    final selectedInk = isDark
+        ? Colors.white
+        : StudioSegmentedControl._lightSelectedInk;
     // These colors are mapped by the filter to muted label colors.
     final unselectedInk = isDark
         ? const Color(0xFFDDDDDD)
         : const Color(0xFF3E3F47);
+    final entries = widget.labels.entries.toList();
+    final keys = [for (final entry in entries) entry.key];
+
     TextStyle labelStyle(bool selected) {
-      final style = (theme.textTheme.labelMedium ?? const TextStyle()).copyWith(
+      return (theme.textTheme.labelMedium ?? const TextStyle()).copyWith(
         color: selected ? selectedInk : unselectedInk,
         fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
       );
-      return GoogleFonts.config.allowRuntimeFetching
-          ? GoogleFonts.plusJakartaSans(textStyle: style)
-          : style;
     }
 
-    return ColorFiltered(
-      colorFilter: isDark ? _filter(1.7, trackColor) : _filter(1.6, trackColor),
-      child: CupertinoSlidingSegmentedControl<T>(
-        groupValue: value,
-        proportionalWidth: true,
-        backgroundColor: _track,
-        thumbColor: isDark ? const Color(0xFF9D9DA2) : _lightThumb,
-        onValueChanged: (next) {
-          if (next == null || next == value) return;
-          HapticFeedback.selectionClick();
-          onChanged(next);
-        },
-        children: {
-          for (final entry in labels.entries)
-            entry.key: ConstrainedBox(
-              constraints: BoxConstraints(minWidth: 24, minHeight: minHeight),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  if (icons[entry.key] case final icon?) ...[
-                    Icon(
-                      icon,
-                      size: 14,
-                      color: entry.key == value ? selectedInk : unselectedInk,
+    return Focus(
+      focusNode: _focusNode,
+      descendantsAreFocusable: false,
+      onKeyEvent: (node, event) => _handleKey(keys, event),
+      onFocusChange: (focused) => setState(() => _focused = focused),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: _focused
+                ? theme.colorScheme.primary.withValues(alpha: 0.7)
+                : Colors.transparent,
+            width: 1.5,
+          ),
+        ),
+        child: ColorFiltered(
+          colorFilter: isDark
+              ? StudioSegmentedControl._filter(1.7, trackColor)
+              : StudioSegmentedControl._filter(1.6, trackColor),
+          child: CupertinoSlidingSegmentedControl<T>(
+            groupValue: widget.value,
+            proportionalWidth: true,
+            backgroundColor: StudioSegmentedControl._track,
+            thumbColor: isDark
+                ? const Color(0xFF9D9DA2)
+                : StudioSegmentedControl._lightThumb,
+            onValueChanged: (next) {
+              if (next == null || next == widget.value) return;
+              HapticFeedback.selectionClick();
+              widget.onChanged(next);
+            },
+            children: {
+              for (final entry in entries)
+                entry.key: Semantics(
+                  button: true,
+                  selected: entry.key == widget.value,
+                  inMutuallyExclusiveGroup: true,
+                  label: entry.value,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minWidth: 24,
+                      minHeight: minHeight,
                     ),
-                    const SizedBox(width: 5),
-                  ],
-                  Flexible(
-                    child: Text(
-                      entry.value,
-                      maxLines: 1,
-                      softWrap: false,
-                      overflow: TextOverflow.ellipsis,
-                      style: labelStyle(entry.key == value),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        if (widget.icons[entry.key] case final icon?) ...[
+                          Icon(
+                            icon,
+                            size: 14,
+                            color: entry.key == widget.value
+                                ? selectedInk
+                                : unselectedInk,
+                          ),
+                          const SizedBox(width: 5),
+                        ],
+                        Flexible(
+                          child: Text(
+                            entry.value,
+                            maxLines: 1,
+                            softWrap: false,
+                            overflow: TextOverflow.ellipsis,
+                            style: labelStyle(entry.key == widget.value),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ],
-              ),
-            ),
-        },
+                ),
+            },
+          ),
+        ),
       ),
     );
   }
 }
 
-/// Round icon button that works on paper or, with [ink], on a live colour.
+/// Round icon button that works on paper or, with [ink], on a live color.
 class const StudioIconButton({
   super.key,
 
-  /// Usually an [Icon]; the button sets its size and colour.
+  /// Usually an [Icon]; the button sets its size and color.
   required final Widget icon,
   required final String tooltip,
 
   /// Null disables the button.
   required final VoidCallback? onTap,
 
-  /// Text colour of the surface behind the button, when it is not paper.
+  /// Text color of the surface behind the button, when it is not paper.
   final Color? ink,
   final bool selected = false,
 }) extends StatefulWidget {
@@ -151,31 +229,44 @@ class _StudioIconButtonState extends State<StudioIconButton> {
           cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
           onEnter: (_) => setState(() => _hovered = true),
           onExit: (_) => setState(() => _hovered = false),
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTapDown: enabled ? (_) => setState(() => _pressed = true) : null,
-            onTapCancel: () => setState(() => _pressed = false),
-            onTapUp: (_) => setState(() => _pressed = false),
+          child: InkResponse(
+            canRequestFocus: enabled,
+            customBorder: const CircleBorder(),
+            splashFactory: NoSplash.splashFactory,
+            highlightColor: Colors.transparent,
+            hoverColor: Colors.transparent,
+            focusColor: ink.withValues(alpha: 0.16),
+            onHover: enabled
+                ? (hovered) => setState(() => _hovered = hovered)
+                : null,
+            onHighlightChanged: enabled
+                ? (pressed) => setState(() => _pressed = pressed)
+                : null,
             onTap: widget.onTap,
-            child: AnimatedScale(
-              scale: _pressed ? 0.92 : 1.0,
-              duration: const Duration(milliseconds: 120),
-              curve: Curves.easeOutCubic,
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 120),
-                width: 36,
-                height: 36,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: ink.withValues(alpha: fill),
-                  shape: BoxShape.circle,
-                ),
-                child: IconTheme.merge(
-                  data: IconThemeData(
-                    size: 18,
-                    color: ink.withValues(alpha: enabled ? 0.86 : 0.26),
+            child: SizedBox.square(
+              dimension: 44,
+              child: Center(
+                child: AnimatedScale(
+                  scale: _pressed ? 0.92 : 1.0,
+                  duration: const Duration(milliseconds: 120),
+                  curve: Curves.easeOutCubic,
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 120),
+                    width: 36,
+                    height: 36,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: ink.withValues(alpha: fill),
+                      shape: BoxShape.circle,
+                    ),
+                    child: IconTheme.merge(
+                      data: IconThemeData(
+                        size: 18,
+                        color: ink.withValues(alpha: enabled ? 0.86 : 0.26),
+                      ),
+                      child: widget.icon,
+                    ),
                   ),
-                  child: widget.icon,
                 ),
               ),
             ),
@@ -197,18 +288,8 @@ TextStyle studioDisplayStyle(
   Color? color,
 }) {
   final effectiveColor = color ?? Theme.of(context).colorScheme.onSurface;
-  if (!GoogleFonts.config.allowRuntimeFetching) {
-    return TextStyle(
-      fontFamily: 'serif',
-      fontSize: fontSize,
-      fontWeight: fontWeight,
-      fontStyle: fontStyle,
-      height: height,
-      letterSpacing: letterSpacing,
-      color: effectiveColor,
-    );
-  }
-  return GoogleFonts.instrumentSerif(
+  return TextStyle(
+    fontFamily: 'InstrumentSerif',
     fontSize: fontSize,
     fontWeight: fontWeight,
     fontStyle: fontStyle,
@@ -225,16 +306,8 @@ TextStyle studioMonoStyle(
   Color? color,
 }) {
   final effectiveColor = color ?? Theme.of(context).colorScheme.onSurface;
-  if (!GoogleFonts.config.allowRuntimeFetching) {
-    return TextStyle(
-      fontFamily: 'monospace',
-      fontSize: fontSize,
-      fontWeight: fontWeight,
-      color: effectiveColor,
-      fontFeatures: const [FontFeature.tabularFigures()],
-    );
-  }
-  return GoogleFonts.jetBrainsMono(
+  return TextStyle(
+    fontFamily: 'JetBrainsMono',
     fontSize: fontSize,
     fontWeight: fontWeight,
     color: effectiveColor,
@@ -275,9 +348,7 @@ ThemeData buildStudioTheme(Brightness brightness, Color seedColor) {
   final baseText = isDark
       ? ThemeData.dark().textTheme
       : ThemeData.light().textTheme;
-  final resolvedTextTheme = GoogleFonts.config.allowRuntimeFetching
-      ? GoogleFonts.plusJakartaSansTextTheme(baseText)
-      : baseText;
+  final resolvedTextTheme = baseText.apply(fontFamily: 'PlusJakartaSans');
 
   return ThemeData(
     useMaterial3: true,

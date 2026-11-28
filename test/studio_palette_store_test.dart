@@ -120,4 +120,28 @@ void main() {
     expect(restored.state.palette, studioStarterPaletteAt(signal));
     await restored.close();
   });
+
+  test('theme mode and active space are restored', () async {
+    String? cache;
+    var writes = 0;
+    final saved = Completer<void>();
+    final store = StudioPaletteStore(
+      read: () async => cache,
+      write: (snapshot) async {
+        cache = snapshot;
+        if (++writes == 3) saved.complete();
+      },
+    );
+
+    final first = await store.open();
+    first.setSpaceMode(ColorSpaceMode.hct);
+    first.toggleThemeMode();
+    await saved.future;
+    await first.close();
+
+    final restored = await store.open();
+    expect(restored.state.activeSpace, ColorSpaceMode.hct);
+    expect(restored.state.themeMode.name, 'dark');
+    await restored.close();
+  });
 }

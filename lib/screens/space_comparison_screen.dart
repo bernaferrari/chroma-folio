@@ -9,12 +9,12 @@ import '../models/color_spaces.dart';
 import '../widgets/reel.dart';
 import '../widgets/studio_theme.dart';
 
-/// The same hue wheel through four colour spaces, spun together.
+/// The same hue wheel through five color spaces, spun together.
 ///
 /// Every strip uses the same hue, saturation and lightness numbers, so how
 /// evenly a strip reads shows how well its space keeps lightness steady
-/// across hues. The strip of the active colour space is the one being picked
-/// from: the colour in its lens is the active colour. Touching another strip
+/// across hues. The strip of the active color space is the one being picked
+/// from: the color in its lens is the active color. Touching another strip
 /// makes its space the active one.
 class const SpaceComparisonScreen({super.key}) extends StatefulWidget {
   @override
@@ -28,6 +28,7 @@ class _SpaceComparisonScreenState extends State<SpaceComparisonScreen>
     ColorSpaceMode.oklch,
     ColorSpaceMode.hct,
     ColorSpaceMode.hsl,
+    ColorSpaceMode.hsv,
   ];
   static const double _hueStep = 20;
   static const double _bandsInView = 13;
@@ -58,12 +59,12 @@ class _SpaceComparisonScreenState extends State<SpaceComparisonScreen>
           ..step = _hueStep;
   }
 
-  /// Picks the colour at [hue] on the strip being picked from.
+  /// Picks the color at [hue] on the strip being picked from.
   void _pickHue(double hue) {
     final cubit = context.read<StudioCubit>();
     final channels = cubit.state.activeColor.channelsFor(_source);
     cubit.setActiveColor(
-      StudioColor.fromSpace(
+      cubit.state.activeColor.withSpaceSample(
         _source,
         hue: hue,
         saturationPct: channels[1].value,
@@ -73,14 +74,14 @@ class _SpaceComparisonScreenState extends State<SpaceComparisonScreen>
     );
   }
 
-  /// Makes [mode] the strip being picked from, taking the colour in its lens.
+  /// Makes [mode] the strip being picked from, taking the color in its lens.
   void _pickFrom(ColorSpaceMode mode) {
     if (mode == _source) return;
     final cubit = context.read<StudioCubit>();
     final channels = cubit.state.activeColor.channelsFor(_source);
     cubit.setSpaceMode(mode);
     cubit.setActiveColor(
-      StudioColor.fromSpace(
+      cubit.state.activeColor.withSpaceSample(
         mode,
         hue: _motion.position,
         saturationPct: channels[1].value,
@@ -166,7 +167,7 @@ class const _SpectrumStrip({
   required final ReelMotion motion,
   required final double bandLength,
 
-  /// Whether the colour in this strip's lens is the active colour.
+  /// Whether the color in this strip's lens is the active color.
   required final bool picking,
   required final bool pressed,
   required final Object paletteKey,
@@ -175,16 +176,23 @@ class const _SpectrumStrip({
   static const double _lensOverhang = 7;
   static const double _lensInset = 7;
 
+  static final Map<(ColorSpaceMode, Object, double), (int, int)> _rangeCache =
+      {};
+
   /// Darkest and lightest perceived lightness around the whole strip.
   (int, int) _lightnessRange() {
-    var darkest = 100;
-    var lightest = 0;
-    for (var hue = 0.0; hue < 360; hue += motion.step) {
-      final perceived = Hsluv.yToL(colorAt(hue).computeLuminance()).round();
-      darkest = math.min(darkest, perceived);
-      lightest = math.max(lightest, perceived);
-    }
-    return (darkest, lightest);
+    final key = (mode, paletteKey, motion.step);
+    return _rangeCache.putIfAbsent(key, () {
+      if (_rangeCache.length > 32) _rangeCache.remove(_rangeCache.keys.first);
+      var darkest = 100;
+      var lightest = 0;
+      for (var hue = 0.0; hue < 360; hue += motion.step) {
+        final perceived = Hsluv.yToL(colorAt(hue).computeLuminance()).round();
+        darkest = math.min(darkest, perceived);
+        lightest = math.max(lightest, perceived);
+      }
+      return (darkest, lightest);
+    });
   }
 
   @override

@@ -6,7 +6,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Motion model for a strip of colour bands that slides under a fixed lens.
+/// Motion model for a strip of color bands that slides under a fixed lens.
 ///
 /// The strip tracks the finger exactly, keeps its momentum when flung and
 /// rests wherever it is let go. Only a tapped band glides into the lens.
@@ -131,6 +131,15 @@ class ReelMotion({
     _engage();
     final next = _position + delta;
     _finish(wraps ? next : next.clamp(min, max).toDouble());
+  }
+
+  /// Enters [value] exactly, without snapping or depending on how far the
+  /// wrapped reel has travelled.
+  void setValue(double value) {
+    hold();
+    _dragging = false;
+    _engage();
+    _finish(wraps ? value : value.clamp(min, max).toDouble());
   }
 
   double _snap(double value) => _inRange((value / step).roundToDouble() * step);
@@ -336,7 +345,7 @@ class ReelStripPainter({
   required final Axis axis,
   required final Color Function(double value) colorAt,
 
-  /// Changes whenever [colorAt] would return different colours.
+  /// Changes whenever [colorAt] would return different colors.
   required final Object paletteKey,
 }) extends CustomPainter {
   static const double _endRadius = 20;
@@ -408,13 +417,13 @@ class ReelStripPainter({
   }
 }
 
-/// The fixed window at the centre of a reel showing the exact picked colour.
+/// The fixed window at the centre of a reel showing the exact picked color.
 class const ReelLens({
   super.key,
   required final Color color,
   required final bool pressed,
 
-  /// A quiet lens only previews a colour; it is not the one being picked.
+  /// A quiet lens only previews a color; it is not the one being picked.
   final bool quiet = false,
 
   /// How hard the end of the strip pushes the lens, in pixels: the strip's

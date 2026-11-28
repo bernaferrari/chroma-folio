@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:bloc/bloc.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:equatable/equatable.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -16,12 +17,17 @@ class const StudioState({
   required final List<List<StudioColor>> redoStack,
   final int shuffleRevision = 0,
 }) extends Equatable {
-  factory initial({List<StudioColor>? palette, int selectedIndex = 0}) {
+  factory initial({
+    List<StudioColor>? palette,
+    int selectedIndex = 0,
+    ColorSpaceMode activeSpace = ColorSpaceMode.hsluv,
+    ThemeMode themeMode = ThemeMode.light,
+  }) {
     return StudioState(
       palette: palette ?? defaultStudioPalette(),
       selectedIndex: selectedIndex,
-      activeSpace: ColorSpaceMode.hsluv,
-      themeMode: ThemeMode.light,
+      activeSpace: activeSpace,
+      themeMode: themeMode,
       undoStack: const [],
       redoStack: const [],
     );
@@ -71,6 +77,7 @@ class StudioCubit({StudioState? initialState}) extends Cubit<StudioState> {
 
   void selectSlot(int index) {
     if (index < 0 || index >= state.palette.length) return;
+    _scrubSnapshot = null;
     emit(state.copyWith(selectedIndex: index));
   }
 
@@ -103,34 +110,10 @@ class StudioCubit({StudioState? initialState}) extends Cubit<StudioState> {
     setActiveColor(updatedColor, recordHistory: false);
   }
 
-  void scrubHsluvHueSat(double hue, double saturation) {
-    final updatedColor = StudioColor.fromHsluv(
-      state.activeColor.hsluv
-          .withHue(hue)
-          .withSaturation(saturation.clamp(0.0, 100.0)),
-    );
-    setActiveColor(updatedColor, recordHistory: false);
-  }
-
-  void scrubTwoChannels({
-    required int xChannel,
-    required double xValue,
-    required int yChannel,
-    required double yValue,
-  }) {
-    final step1 = state.activeColor.withChannelValue(
-      state.activeSpace,
-      xChannel,
-      xValue,
-    );
-    final step2 = step1.withChannelValue(state.activeSpace, yChannel, yValue);
-    setActiveColor(step2, recordHistory: false);
-  }
-
   void endScrub() {
     final snap = _scrubSnapshot;
     _scrubSnapshot = null;
-    if (snap != null && snap[state.selectedIndex] != state.activeColor) {
+    if (snap != null && !listEquals(snap, state.palette)) {
       emit(
         state.copyWith(
           undoStack: _pushUndo(state.undoStack, snap),
@@ -152,6 +135,7 @@ class StudioCubit({StudioState? initialState}) extends Cubit<StudioState> {
   }
 
   void shufflePalette() {
+    _scrubSnapshot = null;
     final seedHue = math.Random().nextDouble() * 360.0;
     emit(
       state.copyWith(
@@ -166,9 +150,41 @@ class StudioCubit({StudioState? initialState}) extends Cubit<StudioState> {
     );
   }
 
+  /// Duplicates the active swatch onto the end of the palette.
+  void addSlot() {
+    _scrubSnapshot = null;
+    if (state.palette.length >= maxStudioPaletteLength) return;
+    final updated = [...state.palette, state.activeColor];
+    emit(
+      state.copyWith(
+        palette: updated,
+        selectedIndex: updated.length - 1,
+        undoStack: _pushUndo(state.undoStack, state.palette),
+        redoStack: const [],
+      ),
+    );
+  }
+
+  /// Removes the selected swatch, keeping at least two in the palette.
+  void removeSlot() {
+    _scrubSnapshot = null;
+    if (state.palette.length <= 2) return;
+    final updated = List<StudioColor>.from(state.palette)
+      ..removeAt(state.selectedIndex);
+    emit(
+      state.copyWith(
+        palette: updated,
+        selectedIndex: math.min(state.selectedIndex, updated.length - 1),
+        undoStack: _pushUndo(state.undoStack, state.palette),
+        redoStack: const [],
+      ),
+    );
+  }
+
   /// Replaces the palette, which may change how many swatches it has.
   void applyColorsToPalette(List<StudioColor> colors, {int? selectedIndex}) {
     if (colors.isEmpty) return;
+    _scrubSnapshot = null;
     emit(
       state.copyWith(
         palette: List.of(colors),
@@ -179,21 +195,25 @@ class StudioCubit({StudioState? initialState}) extends Cubit<StudioState> {
     );
   }
 
-  bool fixActiveColorContrast(
-    double targetRatio, {
-    Color against = Colors.white,
-  }) {
+  bool fixActiveColorContrast(double targetRatio, Color against) {
     final solved = solveHsluvForContrast(
       state.activeColor.hsluv,
       against,
       targetRatio,
     );
     if (solved == null) return false;
-    setActiveColor(StudioColor.fromHsluv(solved));
+    setActiveColor(
+      state.activeColor.withChannelValue(
+        ColorSpaceMode.hsluv,
+        2,
+        solved.lightness,
+      ),
+    );
     return true;
   }
 
   void undo() {
+    _scrubSnapshot = null;
     if (state.undoStack.isEmpty) return;
     final prev = state.undoStack.last;
     final nextUndo = state.undoStack.sublist(0, state.undoStack.length - 1);
@@ -209,6 +229,7 @@ class StudioCubit({StudioState? initialState}) extends Cubit<StudioState> {
   }
 
   void redo() {
+    _scrubSnapshot = null;
     if (state.redoStack.isEmpty) return;
     final next = state.redoStack.last;
     final nextRedo = state.redoStack.sublist(0, state.redoStack.length - 1);

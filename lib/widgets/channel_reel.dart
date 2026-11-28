@@ -7,7 +7,7 @@ import '../models/color_spaces.dart';
 import 'reel.dart';
 import 'studio_theme.dart';
 
-/// One colour channel as a reel: drag or fling the strip of colours and the
+/// One color channel as a reel: drag or fling the strip of colors and the
 /// one that lands in the lens becomes the picked value.
 class const ChannelReel({
   super.key,
@@ -97,12 +97,12 @@ class _ChannelReelState extends State<ChannelReel>
   }
 
   Future<void> _enterExactValue() async {
-    final result = await showDialog<double>(
-      context: context,
-      builder: (_) => _ExactValueDialog(descriptor: widget.descriptor),
+    final result = await showChannelExactValueDialog(
+      context,
+      widget.descriptor,
     );
     if (result == null) return;
-    _motion.nudge(result - _motion.position);
+    _motion.setValue(result);
   }
 
   @override
@@ -227,6 +227,17 @@ class _ChannelReelState extends State<ChannelReel>
   }
 }
 
+/// Shows the numeric-entry dialog for a channel.
+Future<double?> showChannelExactValueDialog(
+  BuildContext context,
+  ChannelDescriptor descriptor,
+) {
+  return showDialog<double>(
+    context: context,
+    builder: (_) => _ExactValueDialog(descriptor: descriptor),
+  );
+}
+
 /// Channel name with its live value set large, tappable to type a number.
 class const _ChannelReadout({
   required final ChannelDescriptor descriptor,
@@ -247,8 +258,8 @@ class const _ChannelReadout({
       waitDuration: const Duration(milliseconds: 600),
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
           onTap: onTap,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -334,8 +345,15 @@ class const _ExactValueDialog({required final ChannelDescriptor descriptor})
 }
 
 class _ExactValueDialogState extends State<_ExactValueDialog> {
+  static String _initialValue(double value) {
+    final text = value.toStringAsFixed(3);
+    return text.contains('.')
+        ? text.replaceAll(RegExp(r'0+$'), '').replaceAll(RegExp(r'\.$'), '')
+        : text;
+  }
+
   late final TextEditingController _controller = TextEditingController(
-    text: widget.descriptor.value.round().toString(),
+    text: _initialValue(widget.descriptor.value),
   );
 
   @override
@@ -350,8 +368,10 @@ class _ExactValueDialogState extends State<_ExactValueDialog> {
       _controller.text.trim().replaceAll(',', '.'),
     );
     if (parsed == null) return;
-    Navigator.of(context)
-        .pop(parsed.clamp(descriptor.min, descriptor.max).toDouble());
+    final value = descriptor.index == 0
+        ? ((parsed % 360.0) + 360.0) % 360.0
+        : parsed.clamp(descriptor.min, descriptor.max).toDouble();
+    Navigator.of(context).pop(value);
   }
 
   @override

@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../blocs/studio_cubit.dart';
 import '../widgets/channel_reel.dart';
 
-/// Three reels side by side, one for each channel of the active colour space.
+/// Three reels side by side, one for each channel of the active color space.
 class const PickerScreen({super.key}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {

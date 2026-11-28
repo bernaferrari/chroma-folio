@@ -20,7 +20,6 @@ import 'package:chroma_folio/widgets/studio_theme.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:hsluv/hsluv.dart';
 import 'package:hsluv/hsluvcolor.dart';
 import 'package:material_ui/material_ui.dart';
@@ -1731,18 +1730,17 @@ Future<void> _loadFonts() async {
     await loader.load();
   }
 
-  await load('serif', [
+  await load('InstrumentSerif', [
     'InstrumentSerif-Regular.ttf',
     'InstrumentSerif-Italic.ttf',
   ]);
-  await load('monospace', ['JetBrainsMono.ttf']);
-  await load('Roboto', ['PlusJakartaSans.ttf']);
+  await load('JetBrainsMono', ['JetBrainsMono.ttf']);
+  await load('PlusJakartaSans', ['PlusJakartaSans.ttf']);
   await load('MaterialIcons', ['MaterialIcons-Regular.otf']);
 }
 
 void main() {
   testWidgets('render the Chroma Folio showreel', (tester) async {
-    GoogleFonts.config.allowRuntimeFetching = false;
     debugDisableShadows = false;
     await tester.runAsync(() async {
       await _loadFonts();

@@ -29,9 +29,9 @@ OKLCH and HCT keep lightness steady too. They also measure colorfulness in absol
 
 ## See what a color space changes
 
-Give four color spaces the same hue, saturation, and lightness and see how differently they render it. In **Spectrum**, the strips move together so you can compare a single hue across HSLuv, OKLCH, HCT, and HSL. Drag a strip to pick from that space.
+Give five color spaces the same hue, saturation, and lightness and see how differently they render it. In **Spectrum**, the strips move together so you can compare a single hue across HSLuv, OKLCH, HCT, HSL, and HSV. Drag a strip to pick from that space.
 
-![Four synchronized hue strips in Spectrum, with HSLuv selected and the app in dark mode](docs/screenshots/spectrum.png)
+![Five synchronized hue strips in Spectrum, with HSLuv selected and the app in dark mode](docs/screenshots/spectrum.png)
 
 ## Build a palette
 
@@ -48,7 +48,7 @@ Copy the tonal scale for Tailwind or export your palette as hex, Flutter code, o
 </p>
 
 - **Flick a reel** to spin it, or tap a band to bring it under the lens.
-- **Tap a channel value** to enter it exactly. Use the pencil next to the hex code to paste a hex, RGB, or OKLCH color.
+- **Tap a channel value** to enter it exactly. Use the pencil next to the hex code to paste a hex, RGB, OKLCH, HCT, HSL, HSLuv, or Display P3 color.
 - **Tap the hex code** to copy the current color. Press **Space** to shuffle the palette, then use **Undo** to go back.
 
 ## Run from source

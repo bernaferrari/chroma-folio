@@ -1,12 +1,9 @@
 import 'dart:math' as math;
 
-import 'package:cupertino_ui/cupertino_ui.dart'
-    show CupertinoSlidingSegmentedControl;
 import 'package:flutter/gestures.dart' show PointerScrollEvent;
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:hsluv/hsluvcolor.dart';
 import 'package:chroma_folio/blocs/studio_cubit.dart';
 import 'package:chroma_folio/main.dart';
@@ -14,13 +11,10 @@ import 'package:chroma_folio/models/accessibility_utils.dart';
 import 'package:chroma_folio/models/color_spaces.dart';
 import 'package:chroma_folio/screens/picker_screen.dart';
 import 'package:chroma_folio/widgets/channel_reel.dart';
+import 'package:chroma_folio/widgets/studio_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
-  setUpAll(() {
-    GoogleFonts.config.allowRuntimeFetching = false;
-  });
-
   group('Color math & StudioCubit unit tests', () {
     test('OklchColor round-trips sRGB colors accurately', () {
       const samples = [
@@ -112,6 +106,163 @@ void main() {
       cubit.redo();
       expect(cubit.state.palette, hasLength(4));
       expect(cubit.state.selectedIndex, 3);
+      cubit.close();
+    });
+
+    test('sibling spaces survive a trip to black', () {
+      final start = StudioColor.fromSpace(
+        ColorSpaceMode.oklch,
+        hue: 250,
+        saturationPct: 80,
+        lightnessPct: 60,
+      );
+      final black = start.withChannelValue(ColorSpaceMode.oklch, 2, 0);
+
+      expect(black.oklch.hue, closeTo(250, 1e-9));
+      expect(black.oklch.relativeSaturationPercent, closeTo(80, 1e-9));
+      expect(black.hsluv.hue, start.hsluv.hue);
+      expect(black.hsluv.saturation, start.hsluv.saturation);
+      expect(black.hctHue, start.hctHue);
+      expect(black.hctChromaPercent, start.hctChromaPercent);
+      expect(black.hsl.hue, start.hsl.hue);
+      expect(black.hsl.saturation, start.hsl.saturation);
+      expect(black.hsv.hue, start.hsv.hue);
+      expect(black.hsv.saturation, start.hsv.saturation);
+
+      final restored = black.withChannelValue(ColorSpaceMode.oklch, 2, 60);
+      expect((restored.color.r - start.color.r).abs(), lessThan(1e-9));
+      expect((restored.color.g - start.color.g).abs(), lessThan(1e-9));
+      expect((restored.color.b - start.color.b).abs(), lessThan(1e-9));
+    });
+
+    test('sibling hues survive zero chroma and white', () {
+      final start = StudioColor.fromSpace(
+        ColorSpaceMode.oklch,
+        hue: 250,
+        saturationPct: 80,
+        lightnessPct: 60,
+      );
+
+      final grey = start.withChannelValue(ColorSpaceMode.oklch, 1, 0);
+      expect(grey.hsluv.hue, start.hsluv.hue);
+      expect(grey.hctHue, start.hctHue);
+      expect(grey.hsl.hue, start.hsl.hue);
+      expect(grey.hsv.hue, start.hsv.hue);
+
+      final white = start.withChannelValue(ColorSpaceMode.oklch, 2, 100);
+      expect(white.hsluv.hue, start.hsluv.hue);
+      expect(white.hsluv.saturation, start.hsluv.saturation);
+      expect(white.hctHue, start.hctHue);
+      expect(white.hctChromaPercent, start.hctChromaPercent);
+      expect(white.hsl.hue, start.hsl.hue);
+      expect(white.hsl.saturation, start.hsl.saturation);
+      expect(white.hsv.hue, start.hsv.hue);
+      expect(white.hsv.saturation, start.hsv.saturation);
+    });
+
+    test('precise conversions round-trip without 8-bit quantization', () {
+      const source = HSLuvColor.fromHSL(212.4, 87.5, 55.5);
+      final roundTrip = hsluvFromColor(hsluvToColor(source));
+      expect((roundTrip.hue - source.hue).abs(), lessThan(0.001));
+      expect((roundTrip.saturation - source.saturation).abs(), lessThan(0.001));
+      expect((roundTrip.lightness - source.lightness).abs(), lessThan(0.001));
+    });
+
+    test('HCT tonal ramps use relative chroma', () {
+      final start = StudioColor.fromSpace(
+        ColorSpaceMode.hct,
+        hue: 250,
+        saturationPct: 80,
+        lightnessPct: 52,
+      );
+      for (final stop in start.tonalRamp(ColorSpaceMode.hct)) {
+        final expected = sampleAcrossSpace(
+          ColorSpaceMode.hct,
+          hue: start.hctHue,
+          saturationPct: start.hctChromaPercent,
+          lightnessPct: stop.lightness,
+        );
+        expect(stop.color.toARGB32(), expected.toARGB32());
+      }
+    });
+
+    test('parseColorInput accepts CSS hsl and hsluv notation', () {
+      final hsl = parseColorInput('hsl(210 90% 55%)');
+      final hslCommas = parseColorInput('hsl(210, 90%, 55%)');
+      final hsluv = parseColorInput('hsluv(210, 90%, 55%)');
+      expect(hsl, isNotNull);
+      expect(hslCommas!.toARGB32(), hsl!.toARGB32());
+      expect(hsluv, isNotNull);
+      expect(parseColorInput('hsl(210 90 55)'), isNull);
+    });
+
+    test('parseColorInput never throws for partial or malformed numbers', () {
+      for (final input in [
+        'oklch(. 0.1 120)',
+        'oklch(0.7 0.1)',
+        'hsl(1..2 50% 50%)',
+        'rgb(12x, 20, 30)',
+        'hct(20, C30, 50)',
+        'color(display-p3 1 0)',
+      ]) {
+        expect(parseColorInput(input), isNull, reason: input);
+      }
+    });
+
+    test('parseColorInput accepts negative hues, HCT, and Display P3', () {
+      final negative = parseColorInput('hsl(-120 90% 55%)');
+      final wrapped = parseColorInput('hsl(240 90% 55%)');
+      expect(negative!.toARGB32(), wrapped!.toARGB32());
+      expect(parseColorInput('hct(240, 40, 55)'), isNotNull);
+      expect(parseColorInput('color(display-p3 1 0 0)'), isNotNull);
+      expect(parseColorInput('color(display-p3 100% 0% 0%)'), isNotNull);
+    });
+
+    test('a structural palette edit cancels an in-progress scrub snapshot', () {
+      final cubit = StudioCubit();
+      cubit.beginScrub();
+      cubit.scrubChannel(0, 180);
+      final beforeShuffle = [
+        for (final color in cubit.state.palette) color.hex,
+      ];
+      cubit.shufflePalette();
+      cubit.endScrub();
+      expect(cubit.state.canUndo, isTrue);
+      cubit.undo();
+      expect([
+        for (final color in cubit.state.palette) color.hex,
+      ], beforeShuffle);
+      expect(cubit.state.canUndo, isFalse);
+      cubit.close();
+    });
+
+    test('slots can be added and removed within the palette limits', () {
+      final cubit = StudioCubit();
+      final bubblegum = studioStarterPalettes.indexWhere(
+        (starter) => starter.name == 'Bubblegum',
+      );
+      cubit.applyColorsToPalette(studioStarterPaletteAt(bubblegum));
+      cubit.selectSlot(1);
+      final active = cubit.state.activeColor;
+
+      cubit.addSlot();
+      expect(cubit.state.palette, hasLength(5));
+      expect(cubit.state.selectedIndex, 4);
+      expect(cubit.state.palette.last, active);
+
+      cubit.removeSlot();
+      expect(cubit.state.palette, hasLength(4));
+      expect(cubit.state.selectedIndex, 3);
+
+      while (cubit.state.palette.length > 2) {
+        cubit.removeSlot();
+      }
+      cubit.removeSlot();
+      expect(cubit.state.palette, hasLength(2));
+
+      cubit.applyColorsToPalette(studioStarterPaletteAt(0));
+      cubit.addSlot();
+      expect(cubit.state.palette, hasLength(maxStudioPaletteLength));
       cubit.close();
     });
   });
@@ -243,9 +394,7 @@ void main() {
       expect(tester.getCenter(lens), offsetMoreOrLessEquals(resting));
     });
 
-    testWidgets('flinging the hue reel keeps it spinning', (
-      tester,
-    ) async {
+    testWidgets('flinging the hue reel keeps it spinning', (tester) async {
       final cubit = await pumpStudio(tester);
       final before = cubit.state.activeColor.hsluv.hue;
 
@@ -288,11 +437,11 @@ void main() {
         find.descendant(of: reel(0), matching: find.text('Hue')),
       );
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField), '123');
+      await tester.enterText(find.byType(TextField), '123.375');
       await tester.tap(find.text('Set'));
       await tester.pumpAndSettle();
 
-      expect(cubit.state.activeColor.hsluv.hue, 123);
+      expect(cubit.state.activeColor.hsluv.hue, 123.375);
     });
 
     testWidgets('switching colour space renames the reels', (tester) async {
@@ -308,6 +457,14 @@ void main() {
       expect(cubit.state.activeSpace, ColorSpaceMode.hct);
       expect(
         find.descendant(of: reel(2), matching: find.text('Tone')),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('HSV'));
+      await tester.pumpAndSettle();
+      expect(cubit.state.activeSpace, ColorSpaceMode.hsv);
+      expect(
+        find.descendant(of: reel(2), matching: find.text('Value')),
         findsOneWidget,
       );
     });
@@ -353,17 +510,35 @@ void main() {
       expect(picked.hsl.lightness * 100, closeTo(before.lightness, 0.01));
     });
 
-    Future<int> solidFrame(WidgetTester tester, Finder viewport) async {
+    Future<ByteData> solidPixels(WidgetTester tester, Finder viewport) async {
       final boundary = tester.renderObject<RenderRepaintBoundary>(viewport);
       return (await tester.runAsync(() async {
         final image = await boundary.toImage(pixelRatio: 0.25);
         try {
-          final data = (await image.toByteData())!;
-          return Object.hashAll(data.buffer.asUint8List());
+          return (await image.toByteData())!;
         } finally {
           image.dispose();
         }
       }))!;
+    }
+
+    Future<int> solidFrame(WidgetTester tester, Finder viewport) async {
+      final data = await solidPixels(tester, viewport);
+      return Object.hashAll(data.buffer.asUint8List());
+    }
+
+    int saturatedPixels(ByteData data) {
+      var count = 0;
+      for (var at = 0; at < data.lengthInBytes; at += 4) {
+        final red = data.getUint8(at);
+        final green = data.getUint8(at + 1);
+        final blue = data.getUint8(at + 2);
+        final spread =
+            math.max(red, math.max(green, blue)) -
+            math.min(red, math.min(green, blue));
+        if (spread > 30) count++;
+      }
+      return count;
     }
 
     testWidgets('the solid turns sideways and lifts its slice', (tester) async {
@@ -378,6 +553,11 @@ void main() {
       final lightness = find.textContaining(RegExp(r'^Lightness \d+$'));
       final before = cubit.state.activeColor;
       final original = await solidFrame(tester, viewport);
+      expect(
+        saturatedPixels(await solidPixels(tester, viewport)),
+        greaterThan(100),
+        reason: 'the coloured gamut mesh should be visible',
+      );
       expect(rotating, findsNothing);
       expect(lightness, findsNothing);
 
@@ -679,6 +859,8 @@ void main() {
       await tester.tap(find.text('Palette'));
       await tester.pumpAndSettle();
       final before = cubit.state.palette;
+      final beforeHue = cubit.state.activeColor.hsluv.hue;
+      final beforeSaturation = cubit.state.activeColor.hsluv.saturation;
       final undoDepth = cubit.state.undoStack.length;
 
       final from = tester.getCenter(find.text('100'));
@@ -692,6 +874,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(cubit.state.undoStack, hasLength(undoDepth + 1));
+      expect(cubit.state.activeColor.hsluv.hue, beforeHue);
+      expect(cubit.state.activeColor.hsluv.saturation, beforeSaturation);
       expect(
         scaleStep(tester, '950').left,
         greaterThan(scaleStep(tester, '900').right + 3),
@@ -806,7 +990,7 @@ void main() {
     ) async {
       await pumpStudio(tester);
       final selectors = find.byWidgetPredicate(
-        (widget) => widget is CupertinoSlidingSegmentedControl,
+        (widget) => widget is StudioSegmentedControl,
       );
 
       for (final width in [1440.0, 1280.0, 900.0, 390.0]) {
@@ -849,33 +1033,81 @@ void main() {
     ) async {
       final cubit = await pumpStudio(tester);
       final revision = cubit.state.shuffleRevision;
-      bool tabHasFocus(String label) {
-        final focused = FocusManager.instance.primaryFocus?.context;
-        final tabFocus = find
-            .ancestor(of: tab(label), matching: find.byType(Focus))
-            .first;
-        return tabFocus.evaluate().single == focused;
+      bool segmentedControlHasFocus() {
+        final focused = FocusManager.instance.primaryFocus?.context?.widget;
+        return focused is Focus &&
+            focused.focusNode?.debugLabel == 'Segmented control';
       }
 
-      for (var i = 0; i < 20 && !tabHasFocus('Reels'); i++) {
+      for (var i = 0; i < 20 && !segmentedControlHasFocus(); i++) {
         await tester.sendKeyEvent(LogicalKeyboardKey.tab);
         await tester.pump();
       }
-      expect(tabHasFocus('Reels'), isTrue);
+      expect(segmentedControlHasFocus(), isTrue);
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
       await tester.pump();
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
       await tester.pumpAndSettle();
-      expect(tabHasFocus('Solid'), isTrue);
+      expect(segmentedControlHasFocus(), isTrue);
       expect(find.byKey(const ValueKey('gamut_solid_canvas')), findsOneWidget);
       await tester.sendKeyDownEvent(LogicalKeyboardKey.space);
       await tester.sendKeyRepeatEvent(LogicalKeyboardKey.space);
       await tester.sendKeyUpEvent(LogicalKeyboardKey.space);
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
       await tester.pumpAndSettle();
-      expect(tabHasFocus('Spectrum'), isTrue);
+      expect(segmentedControlHasFocus(), isTrue);
       expect(find.byKey(const ValueKey('gamut_solid_canvas')), findsNothing);
       expect(cubit.state.shuffleRevision, revision);
+    });
+
+    testWidgets('palette tray adds and removes swatches', (tester) async {
+      final cubit = await pumpStudio(tester);
+      final bubblegum = studioStarterPalettes.indexWhere(
+        (starter) => starter.name == 'Bubblegum',
+      );
+      cubit.applyColorsToPalette(studioStarterPaletteAt(bubblegum));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byIcon(Icons.add_rounded));
+      await tester.pumpAndSettle();
+      expect(cubit.state.palette, hasLength(5));
+      expect(cubit.state.selectedIndex, 4);
+
+      await tester.tap(find.byIcon(Icons.remove_rounded));
+      await tester.pumpAndSettle();
+      expect(cubit.state.palette, hasLength(4));
+      expect(cubit.state.selectedIndex, 3);
+    });
+
+    testWidgets('the specimen shows a contrast readout', (tester) async {
+      await pumpStudio(tester);
+      expect(find.textContaining(RegExp(r'^\d+\.\d:1$')), findsOneWidget);
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is Tooltip &&
+              widget.message?.startsWith('Contrast against ') == true,
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('the contrast badge can use white as its reference', (
+      tester,
+    ) async {
+      await pumpStudio(tester);
+      await tester.tap(find.textContaining(RegExp(r'^\d+\.\d:1$')));
+      await tester.pumpAndSettle();
+      expect(find.text('White'), findsOneWidget);
+      await tester.tap(find.text('White'));
+      await tester.pumpAndSettle();
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is Tooltip && widget.message == 'Contrast against white',
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets('the compact layout fits a phone', (tester) async {

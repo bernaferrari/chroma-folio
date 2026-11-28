@@ -4,7 +4,8 @@ import 'dart:ui' show Color, ColorSpace;
 
 import 'package:flutter/foundation.dart';
 import 'package:hsluv/hsluvcolor.dart';
-import 'package:material_ui/material_ui.dart' show HSLColor, HSVColor;
+import 'package:material_ui/material_ui.dart'
+    show HSLColor, HSVColor, ThemeMode;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'blocs/studio_cubit.dart';
@@ -83,10 +84,15 @@ class StudioPaletteStore({
   Future<StudioCubit> open() async {
     StudioState? saved;
     var didRead = false;
+    var needsRewrite = false;
     try {
       final snapshot = await _read();
       didRead = true;
-      if (snapshot != null) saved = _decode(snapshot);
+      if (snapshot != null) {
+        final decoded = _decode(snapshot);
+        saved = decoded.state;
+        needsRewrite = decoded.needsRewrite;
+      }
     } catch (error) {
       debugPrint('Could not read the studio palette: $error');
     }
@@ -101,18 +107,39 @@ class StudioPaletteStore({
           palette: defaultStudioPalette(random: math.Random()),
         );
     final cubit = StudioCubit(initialState: initial);
-    if (didRead && (saved == null || replacement != null)) await _save(initial);
+    if (didRead && (saved == null || replacement != null || needsRewrite)) {
+      await _save(initial);
+    }
 
     var previous = initial;
-    var pending = Future<void>.value();
+    var writing = false;
+    StudioState? latestQueued;
+
+    void flushWrites() {
+      if (writing) return;
+      writing = true;
+      () async {
+        while (latestQueued != null) {
+          final snapshot = latestQueued!;
+          latestQueued = null;
+          await _save(snapshot);
+        }
+        writing = false;
+      }();
+    }
+
     cubit.stream.listen((state) {
       if (identical(state.palette, previous.palette) &&
-          state.selectedIndex == previous.selectedIndex) {
+          state.selectedIndex == previous.selectedIndex &&
+          state.activeSpace == previous.activeSpace &&
+          state.themeMode == previous.themeMode) {
         return;
       }
       previous = state;
-      // Complete writes in order so a slow write cannot replace a newer edit.
-      pending = pending.then((_) => _save(state));
+      // Keep only the newest snapshot behind an in-flight write. A fling can
+      // emit dozens of states, but disk never has to replay the stale ones.
+      latestQueued = state;
+      flushWrites();
     });
     return cubit;
   }
@@ -138,6 +165,8 @@ class StudioPaletteStore({
       await _write(
         jsonEncode({
           'selectedIndex': state.selectedIndex,
+          'activeSpace': state.activeSpace.name,
+          'themeMode': state.themeMode.name,
           'colors': state.palette.map(_encodeColor).toList(),
         }),
       );
@@ -146,8 +175,9 @@ class StudioPaletteStore({
     }
   }
 
-  static StudioState _decode(String snapshot) {
-    if (jsonDecode(snapshot)
+  static ({StudioState state, bool needsRewrite}) _decode(String snapshot) {
+    final decoded = jsonDecode(snapshot);
+    if (decoded
         case {
           'selectedIndex': final int index,
           'colors': final List<Object?> colors,
@@ -156,9 +186,26 @@ class StudioPaletteStore({
             colors.length <= maxStudioPaletteLength &&
             index >= 0 &&
             index < colors.length) {
-      return StudioState.initial(
-        palette: colors.map(_decodeColor).toList(),
-        selectedIndex: index,
+      final spaces = ColorSpaceMode.values.asNameMap();
+      final rawSpace = decoded['activeSpace'];
+      final rawTheme = decoded['themeMode'];
+      final activeSpace = rawSpace is String
+          ? spaces[rawSpace] ?? ColorSpaceMode.hsluv
+          : ColorSpaceMode.hsluv;
+      final themeMode = rawTheme == ThemeMode.dark.name
+          ? ThemeMode.dark
+          : ThemeMode.light;
+      final needsRewrite =
+          rawSpace != activeSpace.name ||
+          (rawTheme != ThemeMode.light.name && rawTheme != ThemeMode.dark.name);
+      return (
+        state: StudioState.initial(
+          palette: colors.map(_decodeColor).toList(),
+          selectedIndex: index,
+          activeSpace: activeSpace,
+          themeMode: themeMode,
+        ),
+        needsRewrite: needsRewrite,
       );
     }
     throw const FormatException('Invalid palette snapshot');

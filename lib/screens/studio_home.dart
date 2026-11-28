@@ -234,6 +234,7 @@ class const _SpaceSelector() extends StatelessWidget {
     ColorSpaceMode.oklch,
     ColorSpaceMode.hct,
     ColorSpaceMode.hsl,
+    ColorSpaceMode.hsv,
   ];
 
   @override

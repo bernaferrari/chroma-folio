@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:ui' show ColorSpace;
 
 import 'package:flutter/foundation.dart' show listEquals;
 
@@ -13,7 +12,7 @@ import '../models/color_spaces.dart';
 import '../widgets/palette_poster.dart';
 import '../widgets/studio_theme.dart';
 
-/// What the picked colour can become: its tonal scale and four harmonies
+/// What the picked color can become: its tonal scale and four harmonies
 /// that can replace the palette, each ready to copy as code.
 class const ScalesHarmoniesScreen({super.key}) extends StatelessWidget {
   @override
@@ -27,7 +26,7 @@ class const ScalesHarmoniesScreen({super.key}) extends StatelessWidget {
         final cubit = context.read<StudioCubit>();
         final active = state.activeColor;
         final ramp = active.tonalRamp(state.activeSpace);
-        final chords = _buildHarmonyChords(
+        final chords = buildHarmonyChords(
           active,
           state.activeSpace,
           state.palette.length,
@@ -51,17 +50,20 @@ class const ScalesHarmoniesScreen({super.key}) extends StatelessWidget {
                     activeLightness: active
                         .channelsFor(state.activeSpace)[2]
                         .value,
-                    onSelectStep: (color) {
-                      HapticFeedback.selectionClick();
-                      cubit.setActiveColor(StudioColor.fromColor(color));
-                    },
-                    onScrubStart: cubit.beginScrub,
-                    onScrubStep: (color) {
+                    onSelectStep: (lightness) {
                       HapticFeedback.selectionClick();
                       cubit.setActiveColor(
-                        StudioColor.fromColor(color),
-                        recordHistory: false,
+                        cubit.state.activeColor.withChannelValue(
+                          state.activeSpace,
+                          2,
+                          lightness,
+                        ),
                       );
+                    },
+                    onScrubStart: cubit.beginScrub,
+                    onScrubStep: (lightness) {
+                      HapticFeedback.selectionClick();
+                      cubit.scrubChannel(2, lightness);
                     },
                     onScrubEnd: cubit.endScrub,
                   ),
@@ -113,74 +115,6 @@ class const ScalesHarmoniesScreen({super.key}) extends StatelessWidget {
       studioStarterPaletteAt(index),
       selectedIndex: 0,
     );
-  }
-
-  List<_HarmonyChord> _buildHarmonyChords(
-    StudioColor active,
-    ColorSpaceMode space,
-    int count,
-  ) {
-    final channels = active.channelsFor(space);
-    final baseHue = channels[0].value;
-    final saturation = math.max(channels[1].value, 55.0);
-    final partnerTone = channels[2].value.clamp(45.0, 68.0);
-
-    StudioColor tint(double hue, double tone, double intensity) =>
-        StudioColor.fromSpace(
-          space,
-          hue: hue,
-          saturationPct: math.min(saturation * intensity, 100.0),
-          lightnessPct: tone,
-        );
-
-    _HarmonyChord harmony(
-      String title,
-      List<double> offsets,
-      PosterStyle style, {
-      bool darkGround = false,
-    }) {
-      final first = baseHue + offsets.first;
-      final second = baseHue + offsets.last;
-      final twoHues = offsets.length == 1;
-      final swatches = [
-        active,
-        tint(first, partnerTone, 1),
-        tint(
-          second,
-          twoHues ? partnerTone + 22 : partnerTone + 6,
-          twoHues ? 0.75 : 0.9,
-        ),
-        tint(first, 93, 0.3),
-        tint(second, 24, 0.7),
-        tint(baseHue, 80, 0.55),
-        tint(baseHue, 30, 0.8),
-        tint(second, 86, 0.4),
-      ];
-      return _HarmonyChord(
-        title: title,
-        hues: [baseHue, for (final offset in offsets) baseHue + offset],
-        style: style,
-        darkGround: darkGround,
-        // Every colour comes from the harmony's own hues, so no two
-        // harmonies share anything but the picked colour.
-        colors: swatches.take(count).toList(),
-        dots: [
-          for (final swatch in swatches.take(offsets.length + 1)) swatch.color,
-        ],
-      );
-    }
-
-    return [
-      harmony('Analogous', [-30, 30], PosterStyle.arches),
-      harmony('Complementary', [180], PosterStyle.sun, darkGround: true),
-      harmony('Triadic', [120, 240], PosterStyle.grid),
-      harmony(
-        'Split complementary',
-        [150, 210],
-        PosterStyle.overprint,
-        darkGround: true,
-      ),
-    ];
   }
 }
 
@@ -321,7 +255,7 @@ class const _StarterPaletteDialog({required final List<StudioColor> current})
       name: starter.name,
       selected: _matches(starter.colors, current),
       semanticLabel:
-          'Use the ${starter.name} palette, ${starter.colors.length} colours',
+          'Use the ${starter.name} palette, ${starter.colors.length} colors',
       onTap: () => Navigator.of(context).pop(index),
       poster: PalettePoster(
         colors: starter.colors,
@@ -338,7 +272,7 @@ class const _StarterPaletteDialog({required final List<StudioColor> current})
       colors.indexed.every((entry) => entry.$2.toARGB32() == current[entry.$1]);
 }
 
-/// A palette as a poster with its name underneath; no frame, so the colours
+/// A palette as a poster with its name underneath; no frame, so the colors
 /// do the talking.
 class const _PosterCard({
   required final String name,
@@ -397,61 +331,55 @@ class _PosterCardState extends State<_PosterCard> {
       selected: widget.selected,
       label: widget.semanticLabel,
       excludeSemantics: true,
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        onEnter: (_) => setState(() => _hovered = true),
-        onExit: (_) => setState(() => _hovered = false),
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTapDown: (_) => setState(() => _pressed = true),
-          onTapCancel: () => setState(() => _pressed = false),
-          onTapUp: (_) => setState(() => _pressed = false),
-          onTap: widget.onTap,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (widget.aspectRatio case final aspectRatio?)
-                AspectRatio(aspectRatio: aspectRatio, child: frame)
-              else
-                Expanded(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 72),
-                    child: frame,
-                  ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(_radius + _ringGap),
+        onHighlightChanged: (pressed) => setState(() => _pressed = pressed),
+        onHover: (hovered) => setState(() => _hovered = hovered),
+        onTap: widget.onTap,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (widget.aspectRatio case final aspectRatio?)
+              AspectRatio(aspectRatio: aspectRatio, child: frame)
+            else
+              Expanded(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 72),
+                  child: frame,
                 ),
-              const SizedBox(height: 8),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          widget.name,
-                          maxLines: 1,
-                          style: studioDisplayStyle(
-                            context,
-                            fontSize: 19,
-                            height: 1.1,
-                          ),
+              ),
+            const SizedBox(height: 8),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        widget.name,
+                        maxLines: 1,
+                        style: studioDisplayStyle(
+                          context,
+                          fontSize: 19,
+                          height: 1.1,
                         ),
                       ),
                     ),
-                    if (widget.selected)
-                      Icon(
-                        Icons.check_circle_rounded,
-                        size: 15,
-                        color: scheme.onSurface,
-                      )
-                    else
-                      ?widget.trailing,
-                  ],
-                ),
+                  ),
+                  if (widget.selected)
+                    Icon(
+                      Icons.check_circle_rounded,
+                      size: 15,
+                      color: scheme.onSurface,
+                    )
+                  else
+                    ?widget.trailing,
+                ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -466,9 +394,9 @@ class _PosterCardState extends State<_PosterCard> {
 class const _TonalRampRibbon({
   required final List<({int token, Color color, double lightness})> ramp,
   required final double activeLightness,
-  required final ValueChanged<Color> onSelectStep,
+  required final ValueChanged<double> onSelectStep,
   required final VoidCallback onScrubStart,
-  required final ValueChanged<Color> onScrubStep,
+  required final ValueChanged<double> onScrubStep,
   required final VoidCallback onScrubEnd,
 }) extends StatefulWidget {
   @override
@@ -489,7 +417,7 @@ class _TonalRampRibbonState extends State<_TonalRampRibbon> {
     final index = _indexAt(dx, width);
     if (index == _scrubbedIndex) return;
     _scrubbedIndex = index;
-    widget.onScrubStep(widget.ramp[index].color);
+    widget.onScrubStep(widget.ramp[index].lightness);
   }
 
   void _endScrub() {
@@ -520,39 +448,75 @@ class _TonalRampRibbonState extends State<_TonalRampRibbon> {
         builder: (context, constraints) {
           final width = constraints.maxWidth;
           final narrow = width / ramp.length < 52;
-          return GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTapUp: (details) => widget.onSelectStep(
-              ramp[_indexAt(details.localPosition.dx, width)].color,
-            ),
-            onHorizontalDragStart: (details) {
-              widget.onScrubStart();
-              _scrubbedIndex = closestIdx;
-              _scrubTo(details.localPosition.dx, width);
-            },
-            onHorizontalDragUpdate: (details) =>
-                _scrubTo(details.localPosition.dx, width),
-            onHorizontalDragEnd: (_) => _endScrub(),
-            onHorizontalDragCancel: _endScrub,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (int i = 0; i < ramp.length; i++)
-                  Expanded(
-                    child: _TonalBand(
-                      token: ramp[i].token,
-                      color: ramp[i].color,
-                      isClosest: i == closestIdx,
-                      gapBefore:
-                          i > 0 && (i == closestIdx || i - 1 == closestIdx),
-                      gapAfter:
-                          i < ramp.length - 1 &&
-                          (i == closestIdx || i + 1 == closestIdx),
-                      halfGap: narrow ? 2 : 3,
-                      duration: glide,
-                    ),
-                  ),
-              ],
+          KeyEventResult handleKey(FocusNode node, KeyEvent event) {
+            if (event is KeyUpEvent) return KeyEventResult.ignored;
+            final delta = event.logicalKey == LogicalKeyboardKey.arrowRight
+                ? 1
+                : event.logicalKey == LogicalKeyboardKey.arrowLeft
+                ? -1
+                : 0;
+            if (delta == 0) return KeyEventResult.ignored;
+            final next = (closestIdx + delta).clamp(0, ramp.length - 1);
+            if (next != closestIdx) {
+              widget.onSelectStep(ramp[next].lightness);
+            }
+            return KeyEventResult.handled;
+          }
+
+          void stepBy(int delta) {
+            final next = (closestIdx + delta).clamp(0, ramp.length - 1);
+            if (next != closestIdx) {
+              widget.onSelectStep(ramp[next].lightness);
+            }
+          }
+
+          return Focus(
+            onKeyEvent: handleKey,
+            child: Semantics(
+              slider: true,
+              label: 'Tonal scale lightness',
+              value: '${ramp[closestIdx].lightness.round()}%',
+              increasedValue:
+                  '${ramp[(closestIdx + 1).clamp(0, ramp.length - 1)].lightness.round()}%',
+              decreasedValue:
+                  '${ramp[(closestIdx - 1).clamp(0, ramp.length - 1)].lightness.round()}%',
+              onIncrease: () => stepBy(1),
+              onDecrease: () => stepBy(-1),
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTapUp: (details) => widget.onSelectStep(
+                  ramp[_indexAt(details.localPosition.dx, width)].lightness,
+                ),
+                onHorizontalDragStart: (details) {
+                  widget.onScrubStart();
+                  _scrubbedIndex = closestIdx;
+                  _scrubTo(details.localPosition.dx, width);
+                },
+                onHorizontalDragUpdate: (details) =>
+                    _scrubTo(details.localPosition.dx, width),
+                onHorizontalDragEnd: (_) => _endScrub(),
+                onHorizontalDragCancel: _endScrub,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (int i = 0; i < ramp.length; i++)
+                      Expanded(
+                        child: _TonalBand(
+                          token: ramp[i].token,
+                          color: ramp[i].color,
+                          isClosest: i == closestIdx,
+                          gapBefore:
+                              i > 0 && (i == closestIdx || i - 1 == closestIdx),
+                          gapAfter:
+                              i < ramp.length - 1 &&
+                              (i == closestIdx || i + 1 == closestIdx),
+                          halfGap: narrow ? 2 : 3,
+                          duration: glide,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
             ),
           );
         },
@@ -628,48 +592,17 @@ class _TonalBandState extends State<_TonalBand> {
   }
 }
 
-class const _HarmonyChord({
-  required final String title,
-  required final List<StudioColor> colors,
-
-  /// The picked hue first, then the hues the harmony adds to it.
-  required final List<double> hues,
-  required final PosterStyle style,
-
-  /// The colour shown for each of [hues] on the hue ring.
-  required final List<Color> dots,
-  final bool darkGround = false,
-}) {
-  /// The poster leads with the partners, so the picked colour (already on
-  /// screen everywhere else) is not the biggest shape.
-  List<Color> get posterColors {
-    final swatches = [for (final swatch in colors) swatch.color];
-    if (swatches.length < 3) return swatches;
-    return [swatches[1], swatches[2], swatches[0], ...swatches.skip(3)];
-  }
-
-  int posterBackground(List<Color> swatches) {
-    var best = swatches.length - 1;
-    for (var i = 1; i < swatches.length; i++) {
-      final luminance = swatches[i].computeLuminance();
-      final current = swatches[best].computeLuminance();
-      if (darkGround ? luminance < current : luminance > current) best = i;
-    }
-    return best;
-  }
-}
-
 class const _HarmonyChordsGrid({
-  required final List<_HarmonyChord> chords,
+  required final List<HarmonyChordSpec> chords,
   required final ColorSpaceMode space,
-  required final ValueChanged<_HarmonyChord> onPourChord,
+  required final ValueChanged<HarmonyChordSpec> onPourChord,
 }) extends StatelessWidget {
-  Widget _chordCard(_HarmonyChord chord) {
+  Widget _chordCard(HarmonyChordSpec chord) {
     final swatches = chord.posterColors;
     return _PosterCard(
       name: chord.title,
       aspectRatio: null,
-      semanticLabel: 'Fill the palette with ${chord.title} colours',
+      semanticLabel: 'Fill the palette with ${chord.title} colors',
       onTap: () => onPourChord(chord),
       trailing: _HueRing(space: space, hues: chord.hues, colors: chord.dots),
       poster: PalettePoster(
@@ -710,7 +643,7 @@ class const _HarmonyChordsGrid({
   }
 }
 
-/// Where a harmony's hues sit on the colour wheel: a dot for each, the
+/// Where a harmony's hues sit on the color wheel: a dot for each, the
 /// picked hue ringed.
 class const _HueRing({
   required final ColorSpaceMode space,
@@ -745,6 +678,24 @@ class _HueRingPainter({
   required final Color paper,
 }) extends CustomPainter {
   static const int _segments = 48;
+  static final Map<(ColorSpaceMode, Color), List<Color>> _rimCache = {};
+
+  List<Color> get _rimColors => _rimCache.putIfAbsent((space, paper), () {
+    if (_rimCache.length > 16) _rimCache.remove(_rimCache.keys.first);
+    return [
+      for (var i = 0; i < _segments; i++)
+        Color.lerp(
+          paper,
+          sampleAcrossSpace(
+            space,
+            hue: i * 360 / _segments,
+            saturationPct: 80,
+            lightnessPct: 66,
+          ),
+          0.7,
+        )!,
+    ];
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -757,8 +708,8 @@ class _HueRingPainter({
 
     final rim = Rect.fromCircle(center: centre, radius: radius);
     const sweep = 2 * math.pi / _segments;
+    final rimColors = _rimColors;
     for (var i = 0; i < _segments; i++) {
-      final hue = i * 360 / _segments;
       canvas.drawArc(
         rim,
         -math.pi / 2 + i * sweep - sweep / 2,
@@ -767,16 +718,7 @@ class _HueRingPainter({
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = 3.5
-          ..color = Color.lerp(
-            paper,
-            StudioColor.fromSpace(
-              space,
-              hue: hue,
-              saturationPct: 80,
-              lightnessPct: 66,
-            ).color,
-            0.7,
-          )!,
+          ..color = rimColors[i],
       );
     }
 
@@ -846,47 +788,11 @@ class const _SectionHeader({
 }
 
 /// Everything the tab can hand over as code, behind one quiet menu: the
-/// palette in each format, and the picked colour's scale.
+/// palette in each format, and the picked color's scale.
 class const _CopyMenu({
   required final List<StudioColor> palette,
   required final List<({int token, Color color, double lightness})> ramp,
 }) extends StatelessWidget {
-  String get _hexList => palette.map((c) => c.hex).join(', ');
-
-  String _cssVariables({required bool displayP3}) {
-    String format(StudioColor swatch) {
-      if (!displayP3) return swatch.oklchDisplay;
-      final p3 = swatch.color.withValues(colorSpace: ColorSpace.displayP3);
-      final components = [
-        p3.r,
-        p3.g,
-        p3.b,
-      ].map((component) => component.clamp(0, 1).toStringAsFixed(6)).join(' ');
-      return 'color(display-p3 $components)';
-    }
-
-    final lines = [
-      for (int i = 0; i < palette.length; i++)
-        '  --color-${i + 1}: ${format(palette[i])};',
-    ].join('\n');
-    return ':root {\n$lines\n}';
-  }
-
-  String get _flutterList {
-    final entries = [
-      for (final c in palette) '  Color(0xFF${c.hex.substring(1)}),',
-    ].join('\n');
-    return 'const palette = <Color>[\n$entries\n];';
-  }
-
-  String get _tailwindScale {
-    final entries = [
-      for (final stop in ramp)
-        "  '${stop.token}': '${StudioColor.fromColor(stop.color).hex}',",
-    ].join('\n');
-    return 'primary: {\n$entries\n}';
-  }
-
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -928,17 +834,21 @@ class const _CopyMenu({
       ),
       menuChildren: [
         group('Palette'),
-        format('Hex', palette.first.hex, () => _hexList),
-        format('CSS · OKLCH', 'oklch()', () => _cssVariables(displayP3: false)),
+        format('Hex', palette.first.hex, () => paletteHexList(palette)),
+        format(
+          'CSS · OKLCH',
+          'oklch()',
+          () => paletteCssVariables(palette, displayP3: false),
+        ),
         format(
           'CSS · Display P3',
           'color()',
-          () => _cssVariables(displayP3: true),
+          () => paletteCssVariables(palette, displayP3: true),
         ),
-        format('Flutter', 'Color()', () => _flutterList),
+        format('Flutter', 'Color()', () => paletteFlutterList(palette)),
         const Divider(height: 13, indent: 14, endIndent: 14),
         group('Scale'),
-        format('Tailwind', '50 – 950', () => _tailwindScale),
+        format('Tailwind', '50 – 950', () => tailwindScale(ramp)),
       ],
       builder: (context, controller, _) => TextButton.icon(
         onPressed: () =>
