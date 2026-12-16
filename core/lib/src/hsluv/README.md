@@ -1,0 +1,1 @@
+The two pure Dart files from [hsluv 1.1.3](https://pub.dev/packages/hsluv/versions/1.1.3), distributed under the adjacent MIT license. The published package depends on Flutter. These files let the standalone engine use the same conversions without a Flutter SDK.

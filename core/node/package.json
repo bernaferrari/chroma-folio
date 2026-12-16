@@ -1,0 +1,8 @@
+{
+  "name": "chroma-folio",
+  "version": "1.0.0",
+  "private": true,
+  "license": "MIT",
+  "bin": {"chroma-folio": "cli.cjs"},
+  "files": ["cli.cjs", "engine.cjs"]
+}

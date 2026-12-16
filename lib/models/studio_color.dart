@@ -1,3 +1,5 @@
+import 'package:chroma_folio_core/harmony.dart' show tokens, stops;
+
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -59,7 +61,7 @@ class const StudioColor({
     return StudioColor(
       color: opaque,
       hsluv: hsluvFromColor(opaque),
-      oklch: OklchColor.fromColor(opaque),
+      oklch: oklchFromColor(opaque),
       hctHue: hct.hue,
       hctChroma: hct.chroma,
       hctChromaPercent: _hctChromaShare(hct.hue, hct.chroma, hct.tone),
@@ -670,21 +672,6 @@ class const StudioColor({
   List<({int token, Color color, double lightness})> tonalRamp(
     ColorSpaceMode mode,
   ) {
-    const tokens = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950];
-    const stops = [
-      96.0,
-      90.0,
-      82.0,
-      72.0,
-      62.0,
-      52.0,
-      43.0,
-      34.0,
-      25.0,
-      17.0,
-      10.0,
-    ];
-
     return [
       for (int i = 0; i < tokens.length; i++)
         (

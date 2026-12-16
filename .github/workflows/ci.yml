@@ -15,6 +15,9 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
+      - run: bash core/build.sh
+      - run: git diff --exit-code -- web/agent-manifest.json
+      - run: npx --yes --package="file:$PWD/web/chroma-folio.tgz" chroma-folio preview --seed E8A317
       - run: dart format --set-exit-if-changed lib test
       - run: flutter analyze
       - run: flutter test

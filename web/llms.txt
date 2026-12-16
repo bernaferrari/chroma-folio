@@ -1,0 +1,7 @@
+# Chroma Folio
+
+> Compare color harmonies in five spaces and build tonal scales. The CLI and MCP server run locally.
+
+- [Agent guide](https://raw.githubusercontent.com/bernaferrari/chroma-folio/main/web/agents.md)
+- [JSON schemas](https://raw.githubusercontent.com/bernaferrari/chroma-folio/main/web/agent-manifest.json)
+- [Installable skill](https://raw.githubusercontent.com/bernaferrari/chroma-folio/main/skills/chroma-folio/SKILL.md)

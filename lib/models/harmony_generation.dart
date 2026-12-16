@@ -1,4 +1,4 @@
-import 'dart:math' as math;
+import 'package:chroma_folio_core/harmony.dart';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -55,40 +55,25 @@ List<HarmonyChordSpec> buildHarmonyChords(
 ) {
   final channels = active.channelsFor(space);
   final baseHue = channels[0].value;
-  final saturation = math.max(channels[1].value, 55.0);
-  final partnerTone = channels[2].value.clamp(45.0, 68.0);
-
-  StudioColor tint(double hue, double tone, double intensity) =>
-      StudioColor.fromSpace(
-        space,
-        hue: hue,
-        saturationPct: math.min(saturation * intensity, 100.0),
-        lightnessPct: tone,
-      );
-
   HarmonyChordSpec harmony(
     String title,
     List<double> offsets,
     PosterStyle style, {
     bool darkGround = false,
   }) {
-    final first = baseHue + offsets.first;
-    final second = baseHue + offsets.last;
-    final twoHues = offsets.length == 1;
-    final swatches = [
+    final swatches = harmonyColors(
       active,
-      tint(first, partnerTone, 1),
-      tint(
-        second,
-        twoHues ? partnerTone + 22 : partnerTone + 6,
-        twoHues ? 0.75 : 0.9,
+      baseHue,
+      channels[1].value,
+      channels[2].value,
+      offsets,
+      (h, s, l) => StudioColor.fromSpace(
+        space,
+        hue: h,
+        saturationPct: s,
+        lightnessPct: l,
       ),
-      tint(first, 93, 0.3),
-      tint(second, 24, 0.7),
-      tint(baseHue, 80, 0.55),
-      tint(baseHue, 30, 0.8),
-      tint(second, 86, 0.4),
-    ];
+    );
     return HarmonyChordSpec(
       title: title,
       hues: [baseHue, for (final offset in offsets) baseHue + offset],
@@ -102,12 +87,17 @@ List<HarmonyChordSpec> buildHarmonyChords(
   }
 
   return [
-    harmony('Analogous', [-30, 30], PosterStyle.arches),
-    harmony('Complementary', [180], PosterStyle.sun, darkGround: true),
-    harmony('Triadic', [120, 240], PosterStyle.grid),
+    harmony('Analogous', offsetsByStyle['analogous']!, PosterStyle.arches),
+    harmony(
+      'Complementary',
+      offsetsByStyle['complementary']!,
+      PosterStyle.sun,
+      darkGround: true,
+    ),
+    harmony('Triadic', offsetsByStyle['triadic']!, PosterStyle.grid),
     harmony(
       'Split complementary',
-      [150, 210],
+      offsetsByStyle['splitComplementary']!,
       PosterStyle.overprint,
       darkGround: true,
     ),

@@ -1,3 +1,5 @@
+import 'palette_link.dart';
+
 import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:ui' show Color, ColorSpace;
@@ -81,7 +83,7 @@ class StudioPaletteStore({
     );
   }
 
-  Future<StudioCubit> open() async {
+  Future<StudioCubit> open({Recipe? preview}) async {
     StudioState? saved;
     var didRead = false;
     var needsRewrite = false;
@@ -107,11 +109,12 @@ class StudioPaletteStore({
           palette: defaultStudioPalette(random: math.Random()),
         );
     final cubit = StudioCubit(initialState: initial);
+    if (preview != null) applyRecipe(cubit, preview);
     if (didRead && (saved == null || replacement != null || needsRewrite)) {
       await _save(initial);
     }
 
-    var previous = initial;
+    var previous = cubit.state;
     var writing = false;
     StudioState? latestQueued;
 

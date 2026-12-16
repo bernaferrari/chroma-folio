@@ -28,7 +28,7 @@ void main() {
       ];
 
       for (final sample in samples) {
-        final oklch = OklchColor.fromColor(sample);
+        final oklch = oklchFromColor(sample);
         final back = oklch.toColor();
         final dr = ((sample.r - back.r) * 255).abs();
         final dg = ((sample.g - back.g) * 255).abs();

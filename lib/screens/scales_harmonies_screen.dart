@@ -1,3 +1,5 @@
+import '../palette_link.dart';
+
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show listEquals;
@@ -834,6 +836,19 @@ class const _CopyMenu({
       ),
       menuChildren: [
         group('Palette'),
+        format(
+          'Copy link',
+          'URL',
+          () => currentRecipe(context.read<StudioCubit>().state).url.toString(),
+        ),
+        MenuItemButton(
+          onPressed: () async {
+            final cubit = context.read<StudioCubit>();
+            final recipe = await askForPalette(context);
+            if (recipe != null && context.mounted) applyRecipe(cubit, recipe);
+          },
+          child: const Text('Import palette'),
+        ),
         format('Hex', palette.first.hex, () => paletteHexList(palette)),
         format(
           'CSS · OKLCH',

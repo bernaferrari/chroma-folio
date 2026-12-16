@@ -51,6 +51,16 @@ Copy the tonal scale for Tailwind or export your palette as hex, Flutter code, o
 - **Tap a channel value** to enter it exactly. Use the pencil next to the hex code to paste a hex, RGB, OKLCH, HCT, HSL, HSLuv, or Display P3 color.
 - **Tap the hex code** to copy the current color. Press **Space** to shuffle the palette, then use **Undo** to go back.
 
+## Use with agents
+
+Compare color harmonies in five spaces and build tonal scales from a terminal with Node and npm.
+
+```sh
+npx --yes https://raw.githubusercontent.com/bernaferrari/chroma-folio/main/web/chroma-folio.tgz generate --seed E8A317 --space oklch --harmony triadic --count 4 --json
+```
+
+Open **Palette → Copy** to copy a link or import a palette. The hosted demo updates separately. See the [CLI and MCP guide](web/agents.md), [input schemas](web/agent-manifest.json) and [agent skill](skills/chroma-folio/SKILL.md). For Codex, copy the skill folder to `~/.codex/skills/chroma-folio`.
+
 ## Run from source
 
 Install Flutter and Chrome.

@@ -19,7 +19,8 @@ enum _Lens { reels, spectrum, solid, palette }
 
 /// App shell: the specimen on one side, and the tools that change it on the
 /// other.
-class const StudioHome({super.key}) extends StatefulWidget {
+class const StudioHome({super.key, final bool showPalette = false})
+    extends StatefulWidget {
   @override
   State<StudioHome> createState() => _StudioHomeState();
 }
@@ -29,7 +30,7 @@ class _StudioHomeState extends State<StudioHome> {
   static const double _singleRowToolbarWidth = 892;
   static const double _sideBySideToolsWidth = 568;
 
-  _Lens _lens = _Lens.reels;
+  late _Lens _lens = widget.showPalette ? _Lens.palette : _Lens.reels;
 
   bool get _isEditingText {
     final focused = FocusManager.instance.primaryFocus?.context;
